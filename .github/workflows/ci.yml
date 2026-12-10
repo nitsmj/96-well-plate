@@ -1,0 +1,59 @@
+name: CI
+
+on:
+  push:
+    branches: ["main", "master"]
+  pull_request:
+    branches: ["main", "master"]
+
+jobs:
+  test-and-package:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install Python dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r web-app/requirements.txt
+
+      - name: Run Python tests
+        run: pytest -v web-app/tests/test_app.py
+
+      - name: Validate Chrome Extension Manifest V3 & CSP
+        run: |
+          python - <<'EOF'
+          import json, os, re
+          ext = "chrome-extension"
+          with open(os.path.join(ext, "manifest.json"), encoding="utf-8") as f:
+              m = json.load(f)
+          assert m["manifest_version"] == 3
+          for sz in ("16", "48", "128"):
+              assert os.path.isfile(os.path.join(ext, m["icons"][sz]))
+          assert os.path.isfile(os.path.join(ext, m["background"]["service_worker"]))
+          with open(os.path.join(ext, "app.html"), encoding="utf-8") as f:
+              html = f.read()
+          assert not re.search(r"<script(?![^>]*\bsrc=)[^>]*>", html, re.I)
+          assert not re.search(r"\son[a-z]+\s*=", html, re.I)
+          for ref in re.findall(r'(?:src|href)="([^"]+)"', html):
+              assert os.path.isfile(os.path.join(ext, ref)), f"Missing {ref}"
+          print("Chrome extension MV3 checks passed")
+          EOF
+
+      - name: Package Chrome Extension Zip
+        run: |
+          cd chrome-extension
+          zip -r ../wellplate-studio-chrome-ext.zip .
+
+      - name: Upload Chrome Extension Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: wellplate-studio-chrome-ext
+          path: wellplate-studio-chrome-ext.zip

@@ -1,0 +1,28 @@
+{
+  "manifest_version": 3,
+  "name": "WellPlate Studio",
+  "version": "1.0.0",
+  "description": "Interactive 6, 12, 24, 48, 96, and custom well plate layout editor with Excel import, copy-paste, blank subtraction, and PDF export.",
+  "icons": {
+    "16": "icons/icon16.png",
+    "48": "icons/icon48.png",
+    "128": "icons/icon128.png"
+  },
+  "action": {
+    "default_title": "Open WellPlate Studio",
+    "default_icon": {
+      "16": "icons/icon16.png",
+      "48": "icons/icon48.png",
+      "128": "icons/icon128.png"
+    }
+  },
+  "background": {
+    "service_worker": "background.js"
+  },
+  "permissions": [
+    "storage"
+  ],
+  "content_security_policy": {
+    "extension_pages": "script-src 'self'; object-src 'self';"
+  }
+}

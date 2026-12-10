@@ -1,0 +1,404 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>WellPlate Studio — Assay Layout &amp; Blank Subtraction</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Top Header -->
+    <header class="topbar">
+      <div class="brand-group">
+        <div class="brand-logo" aria-hidden="true">
+          <span></span><span></span><span></span>
+          <span></span><span></span><span></span>
+        </div>
+        <div>
+          <h1>WellPlate Studio</h1>
+          <p class="subtitle">Interactive Microplate Layout, Excel Import &amp; Blank Subtraction</p>
+        </div>
+      </div>
+
+      <div class="title-inputs">
+        <label class="inline-field">
+          <span>Experiment Title</span>
+          <input id="plateTitle" type="text" value="Assay Plate 1" placeholder="e.g., MTT Cytotoxicity Assay" />
+        </label>
+        <label class="inline-field notes-field">
+          <span>Notes</span>
+          <input id="plateNotes" type="text" placeholder="Optional wavelength, cell line, date..." />
+        </label>
+      </div>
+
+      <div class="topbar-actions">
+        <button id="btnUndo" class="btn btn-ghost" title="Undo (Ctrl+Z)" disabled>Undo</button>
+        <button id="btnPasteModal" class="btn btn-secondary" title="Paste grid from Excel (or press Ctrl+V on plate)">Paste Excel</button>
+        <label class="btn btn-secondary file-btn" title="Import .xlsx, .xls, or .csv file">
+          Import Excel / CSV
+          <input id="excelFileInput" type="file" accept=".xlsx,.xlsm,.xls,.csv,.tsv,.txt" hidden />
+        </label>
+        <button id="btnExportCsv" class="btn btn-ghost" title="Download CSV">CSV</button>
+        <button id="btnSaveJson" class="btn btn-ghost" title="Save plate project JSON">Save</button>
+        <label class="btn btn-ghost file-btn" title="Load saved plate JSON">
+          Load
+          <input id="jsonFileInput" type="file" accept=".json" hidden />
+        </label>
+        <button id="btnExportPdf" class="btn btn-primary">Export PDF</button>
+      </div>
+    </header>
+
+    <!-- Layout & Blank Toolbar -->
+    <section class="toolbar-bar">
+      <div class="layout-selector">
+        <span class="toolbar-label">Plate Layout:</span>
+        <div class="pill-group" id="presetButtons">
+          <button class="pill" data-rows="2" data-cols="3" data-name="6-Well">6</button>
+          <button class="pill" data-rows="3" data-cols="4" data-name="12-Well">12</button>
+          <button class="pill" data-rows="4" data-cols="6" data-name="24-Well">24</button>
+          <button class="pill" data-rows="6" data-cols="8" data-name="48-Well">48</button>
+          <button class="pill active" data-rows="8" data-cols="12" data-name="96-Well">96</button>
+          <button class="pill" id="btnCustomLayoutToggle" data-custom="true">Custom…</button>
+        </div>
+        <div class="custom-layout-box hidden" id="customLayoutBox">
+          <input id="customRows" type="number" min="1" max="32" value="2" title="Rows" />
+          <span>×</span>
+          <input id="customCols" type="number" min="1" max="48" value="13" title="Columns" />
+          <button id="btnApplyCustomLayout" class="btn btn-xs btn-primary">Apply</button>
+          <span class="muted-hint" id="customWellsCount">(26 wells)</span>
+        </div>
+      </div>
+
+      <div class="view-controls">
+        <span class="toolbar-label">Color:</span>
+        <select id="colorModeSelect" class="select-sm">
+          <option value="role">Well Role</option>
+          <option value="label">Sample Label</option>
+          <option value="heatmap">Value Heatmap</option>
+        </select>
+        <button id="btnClearPlate" class="btn btn-xs btn-danger-ghost">Clear Plate</button>
+      </div>
+    </section>
+
+    <!-- Blank Subtraction & Selection Bar -->
+    <section class="blank-bar">
+      <div class="blank-status">
+        <span class="badge badge-blank">BLANK</span>
+        <span id="blankSummaryText">No blank wells marked. Select wells and click <strong>Mark as Blank</strong>.</span>
+      </div>
+      <div class="quick-actions">
+        <button id="btnMarkBlank" class="btn btn-xs btn-amber" title="Mark selected wells as Blank (Shortcut: B)">Mark as Blank</button>
+        <button id="btnApplyBlankSub" class="btn btn-xs btn-teal" title="Automatically subtract mean blank from selected wells">Subtract Blank on Selected</button>
+        <button id="btnRemoveBlankSub" class="btn btn-xs btn-ghost">Remove Subtraction</button>
+        <button id="btnApplyBlankAll" class="btn btn-xs btn-ghost" title="Enable blank subtraction for all non-blank populated wells">Subtract Blank on All Samples</button>
+        <span class="divider"></span>
+        <button id="btnSelectAll" class="btn btn-xs btn-ghost">Select All</button>
+        <button id="btnClearSelection" class="btn btn-xs btn-ghost">Clear Sel</button>
+      </div>
+    </section>
+
+    <!-- Main Workbench -->
+    <main class="workbench">
+      <!-- Left: Plate + Tables -->
+      <div class="plate-column">
+        <div class="plate-card">
+          <div class="plate-card-header">
+            <div>
+              <strong id="plateHeading">96-Well Plate (8 × 12)</strong>
+              <span class="hint-inline">Click or drag to select wells • Shift+Click for range • Ctrl+V to paste Excel data</span>
+            </div>
+            <div class="legend-inline">
+              <span class="leg-item"><i class="dot dot-sample"></i>Sample</span>
+              <span class="leg-item"><i class="dot dot-blank"></i>Blank</span>
+              <span class="leg-item"><i class="dot dot-control"></i>Control</span>
+              <span class="leg-item"><i class="dot dot-standard"></i>Standard</span>
+              <span class="leg-item"><i class="dot dot-empty"></i>Empty</span>
+            </div>
+          </div>
+
+          <div class="plate-scroll">
+            <div id="plateFrame" class="plate-frame">
+              <div id="plateGrid" class="plate-grid" role="grid" aria-label="Microplate well grid"></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Bottom Data & Replicate Tabs -->
+        <div class="table-card">
+          <div class="table-tabs">
+            <button class="tab-btn active" data-tab="wells">Well Data Table</button>
+            <button class="tab-btn" data-tab="replicates">Replicate Summary</button>
+            <label class="tab-filter">
+              <input id="chkPopulatedOnly" type="checkbox" checked />
+              <span>Show populated wells only</span>
+            </label>
+          </div>
+          <div class="table-scroll" id="tabWells">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>Well</th>
+                  <th>Role</th>
+                  <th>Label</th>
+                  <th>Concentration</th>
+                  <th class="num">Raw Value</th>
+                  <th class="center">Subtract Blank</th>
+                  <th class="num">Blank-Subtracted</th>
+                </tr>
+              </thead>
+              <tbody id="wellsTableBody"></tbody>
+            </table>
+          </div>
+          <div class="table-scroll hidden" id="tabReplicates">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>Role</th>
+                  <th>Label</th>
+                  <th>Concentration</th>
+                  <th>Wells</th>
+                  <th class="num">N</th>
+                  <th class="num">Mean Raw</th>
+                  <th class="num">SD Raw</th>
+                  <th class="num">Mean Blank-Subtracted</th>
+                  <th class="num">SD Corrected</th>
+                </tr>
+              </thead>
+              <tbody id="replicatesTableBody"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <!-- Right: Well Inspector & Batch Editor -->
+      <aside class="inspector-column">
+        <div class="inspector-card">
+          <div class="inspector-header">
+            <h2>Well Inspector</h2>
+            <span id="selectionBadge" class="selection-badge">0 selected</span>
+          </div>
+
+          <div id="inspectorEmpty" class="inspector-empty">
+            <p>Select one or more wells on the plate to edit labels, concentrations, roles, raw measurements, or blank subtraction.</p>
+            <ul class="tips-list">
+              <li><strong>Drag</strong> across wells to multi-select</li>
+              <li><strong>Click row/column headers</strong> (A–H, 1–12) to select entire rows or columns</li>
+              <li><strong>Ctrl+V</strong> pastes copied Excel cells starting at the selected well</li>
+            </ul>
+          </div>
+
+          <form id="inspectorForm" class="inspector-form hidden">
+            <div class="selected-list-box" id="selectedWellsText">A1</div>
+
+            <div class="field-group">
+              <label>Well Role</label>
+              <div class="role-buttons" id="roleButtons">
+                <button type="button" class="role-btn" data-role="sample">Sample</button>
+                <button type="button" class="role-btn" data-role="blank">Blank</button>
+                <button type="button" class="role-btn" data-role="control">Control</button>
+                <button type="button" class="role-btn" data-role="standard">Standard</button>
+                <button type="button" class="role-btn" data-role="empty">Empty</button>
+              </div>
+            </div>
+
+            <div class="field-group">
+              <label for="inpLabel">Sample Label</label>
+              <input id="inpLabel" type="text" placeholder="e.g., Drug A, Vehicle Control" />
+            </div>
+
+            <div class="field-row">
+              <div class="field-group flex-1">
+                <label for="inpConc">Concentration</label>
+                <input id="inpConc" type="text" placeholder="e.g., 10, 0.5" />
+              </div>
+              <div class="field-group unit-group">
+                <label for="inpUnit">Unit</label>
+                <select id="inpUnit">
+                  <option value="">(none)</option>
+                  <option value="µM">µM</option>
+                  <option value="nM">nM</option>
+                  <option value="mM">mM</option>
+                  <option value="pM">pM</option>
+                  <option value="µg/mL">µg/mL</option>
+                  <option value="mg/mL">mg/mL</option>
+                  <option value="ng/mL">ng/mL</option>
+                  <option value="%">%</option>
+                  <option value="U/mL">U/mL</option>
+                </select>
+              </div>
+            </div>
+
+            <div class="field-group">
+              <label for="inpRaw">Raw Value (OD / RFU / Signal)</label>
+              <input id="inpRaw" type="text" inputmode="decimal" placeholder="e.g., 0.842" />
+            </div>
+
+            <div class="field-group checkbox-card">
+              <label class="checkbox-label">
+                <input id="chkSubtractBlank" type="checkbox" />
+                <span>Automatically subtract blank from selected well(s)</span>
+              </label>
+              <div id="liveCalcBox" class="live-calc-box hidden"></div>
+            </div>
+
+            <div class="inspector-actions">
+              <button type="button" id="btnClearSelectedWells" class="btn btn-xs btn-danger-ghost">Clear Selected Wells</button>
+            </div>
+
+            <!-- Serial Dilution Helper -->
+            <details class="dilution-box" id="dilutionBox">
+              <summary>Serial Dilution Helper (across selection)</summary>
+              <div class="dilution-body">
+                <div class="field-row">
+                  <div class="field-group flex-1">
+                    <label for="dilStart">Start Conc.</label>
+                    <input id="dilStart" type="number" step="any" value="100" />
+                  </div>
+                  <div class="field-group flex-1">
+                    <label for="dilFactor">Dilution Factor</label>
+                    <input id="dilFactor" type="number" step="any" min="0.0001" value="2" />
+                  </div>
+                </div>
+                <div class="field-row">
+                  <div class="field-group flex-1">
+                    <label for="dilReplicates">Replicates / Step</label>
+                    <input id="dilReplicates" type="number" min="1" max="24" value="1" />
+                  </div>
+                  <div class="field-group flex-1">
+                    <label for="dilUnit">Unit</label>
+                    <select id="dilUnit">
+                      <option value="µM">µM</option>
+                      <option value="nM">nM</option>
+                      <option value="mM">mM</option>
+                      <option value="µg/mL">µg/mL</option>
+                      <option value="mg/mL">mg/mL</option>
+                      <option value="ng/mL">ng/mL</option>
+                      <option value="%">%</option>
+                    </select>
+                  </div>
+                </div>
+                <button type="button" id="btnApplyDilution" class="btn btn-xs btn-secondary full-width">
+                  Fill Concentrations in Selected Wells
+                </button>
+              </div>
+            </details>
+          </form>
+        </div>
+      </aside>
+    </main>
+  </div>
+
+  <!-- Excel Sheet & Range Import Modal -->
+  <div id="excelModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="excelModalTitle">
+    <div class="modal modal-wide">
+      <div class="modal-header">
+        <div>
+          <h3 id="excelModalTitle">Import Data from Spreadsheet</h3>
+          <p id="excelFileName" class="modal-subtitle"></p>
+        </div>
+        <button class="modal-close" data-close-modal="excelModal" aria-label="Close">&times;</button>
+      </div>
+
+      <div class="modal-body">
+        <div class="excel-controls-top">
+          <div class="sheet-tabs-wrap">
+            <span class="toolbar-label">1. Select Sheet:</span>
+            <div id="sheetTabs" class="sheet-tabs"></div>
+          </div>
+
+          <div class="excel-import-options">
+            <label class="inline-select">
+              <span>Range:</span>
+              <input id="excelRangeInput" type="text" placeholder="e.g., B2:M9" />
+            </label>
+            <button id="btnAutoDetectRange" class="btn btn-xs btn-secondary">Auto-Detect Plate Block</button>
+            <label class="inline-select">
+              <span>Import into:</span>
+              <select id="excelTargetField">
+                <option value="rawValue">Raw Values</option>
+                <option value="label">Sample Labels</option>
+                <option value="concentration">Concentrations</option>
+              </select>
+            </label>
+            <label class="inline-select">
+              <span>Start at plate well:</span>
+              <input id="excelStartWell" type="text" value="A1" class="well-coord-input" />
+            </label>
+          </div>
+
+          <div class="excel-flags-row">
+            <label class="checkbox-label-sm">
+              <input id="chkExcelStripHeaders" type="checkbox" />
+              <span>Ignore first row &amp; first column of selection (plate headers)</span>
+            </label>
+            <label class="checkbox-label-sm">
+              <input id="chkExcelMarkSample" type="checkbox" checked />
+              <span>Set imported empty wells to Sample role</span>
+            </label>
+            <span id="excelMappingPreview" class="mapping-preview">Drag across cells below to select the data to import</span>
+          </div>
+        </div>
+
+        <div class="sheet-grid-scroll">
+          <table id="sheetPreviewTable" class="sheet-preview-table"></table>
+        </div>
+      </div>
+
+      <div class="modal-footer">
+        <button class="btn btn-ghost" data-close-modal="excelModal">Cancel</button>
+        <button id="btnConfirmExcelImport" class="btn btn-primary">Import Selected Data</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Paste from Excel Modal -->
+  <div id="pasteModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="pasteModalTitle">
+    <div class="modal">
+      <div class="modal-header">
+        <div>
+          <h3 id="pasteModalTitle">Paste Data from Excel / Sheets</h3>
+          <p class="modal-subtitle">Copy a block of cells in Excel and paste below (tab- or comma-separated).</p>
+        </div>
+        <button class="modal-close" data-close-modal="pasteModal" aria-label="Close">&times;</button>
+      </div>
+
+      <div class="modal-body">
+        <div class="excel-import-options" style="margin-bottom: 10px;">
+          <label class="inline-select">
+            <span>Paste into:</span>
+            <select id="pasteTargetField">
+              <option value="rawValue">Raw Values</option>
+              <option value="label">Sample Labels</option>
+              <option value="concentration">Concentrations</option>
+            </select>
+          </label>
+          <label class="inline-select">
+            <span>Start at plate well:</span>
+            <input id="pasteStartWell" type="text" value="A1" class="well-coord-input" />
+          </label>
+          <label class="checkbox-label-sm">
+            <input id="chkPasteStripHeaders" type="checkbox" />
+            <span>Strip header row &amp; column</span>
+          </label>
+        </div>
+        <textarea id="pasteTextarea" class="paste-textarea" rows="10" placeholder="Paste Excel cells here (Ctrl+V)..."></textarea>
+        <div id="pastePreviewStatus" class="mapping-preview" style="margin-top: 8px;"></div>
+      </div>
+
+      <div class="modal-footer">
+        <button class="btn btn-ghost" data-close-modal="pasteModal">Cancel</button>
+        <button id="btnConfirmPaste" class="btn btn-primary">Apply Pasted Data</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast Notification -->
+  <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
+
+  <script src="vendor/xlsx.full.min.js"></script>
+  <script src="vendor/jspdf.umd.min.js"></script>
+  <script src="pdf_export.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
